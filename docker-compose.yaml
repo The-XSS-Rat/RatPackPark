@@ -12,7 +12,7 @@ services:
       - db
 
   db:
-    image: mariadb:10.5
+    image: mariadb:13.1
     restart: always
     environment:
       MARIADB_DATABASE: webshop
