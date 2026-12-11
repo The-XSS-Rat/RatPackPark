@@ -1,0 +1,60 @@
+# Builds a CycloneDX SBOM of this repo with Syft.
+# - every push to the default branch: uploaded as a build artifact and published to
+#   The-XSS-Rat/ecosystem-sboms at sboms/<repo>.cdx.json (read by labs-admin /sbom)
+# - every published release: also attached to the release as an asset
+# Publishing needs the Actions secret SBOM_PUSH_TOKEN (fine-grained token,
+# Contents: read and write on ecosystem-sboms only). Without it the step is skipped.
+name: SBOM
+
+on:
+  push:
+    branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write # attach the SBOM to releases
+
+concurrency:
+  group: sbom-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sbom:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SBOM_PUSH_TOKEN: ${{ secrets.SBOM_PUSH_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Generate SBOM (CycloneDX JSON)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          artifact-name: sbom.cdx.json
+
+      - name: Publish to ecosystem-sboms
+        if: github.event_name != 'release' && github.ref_name == github.event.repository.default_branch && env.SBOM_PUSH_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ secrets.SBOM_PUSH_TOKEN }}
+        run: |
+          set -euo pipefail
+          repo="${GITHUB_REPOSITORY#*/}"
+          api="repos/The-XSS-Rat/ecosystem-sboms/contents/sboms/${repo}.cdx.json"
+          base64 -w0 sbom.cdx.json > sbom.b64
+          for attempt in 1 2 3 4 5; do
+            sha="$(gh api "$api" --jq .sha 2>/dev/null || true)"
+            jq -n --arg m "sbom: ${repo}@${GITHUB_SHA::7}" --rawfile c sbom.b64 --arg s "$sha" \
+              '{message: $m, content: $c} + (if $s == "" then {} else {sha: $s} end)' > body.json
+            if gh api -X PUT "$api" --input body.json > /dev/null; then
+              echo "Published sboms/${repo}.cdx.json"; exit 0
+            fi
+            sleep $((attempt * 5))
+          done
+          echo "::error::Could not publish the SBOM to ecosystem-sboms"; exit 1
