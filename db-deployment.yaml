@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
       - name: db
-        image: mariadb:10.5
+        image: mariadb:13.1
         env:
         - name: MARIADB_ROOT_PASSWORD
           value: root
