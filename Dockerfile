@@ -7,7 +7,7 @@ COPY composer.json ./
 RUN composer install --no-dev --optimize-autoloader
 
 # Stage 2: PHP + Apache
-FROM php:8.2-apache
+FROM php:8.6-apache
 
 # Install system dependencies and PHP extensions
 RUN apt-get update && \
