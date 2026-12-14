@@ -22,7 +22,7 @@ services:
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql
 
   phpmyadmin:
-    image: phpmyadmin:5.2.1
+    image: phpmyadmin:5.2.3
     restart: always
     ports:
       - "8081:80"
